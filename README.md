@@ -1,6 +1,8 @@
-# Pebble The Penguin
+# Pebble The Penguin: Beat Rush
 
-An original momentum platformer. Pebble races three zones — Ice Shelf, Crystal Caves and Aurora Summit — to relight the aurora beacons. High, mid and low routes split and rejoin. The whole game is one plain-JS file, `index.html`, using Canvas and Web Audio. There is no Phaser, no build, and no external assets.
+An original 16-bit side-scroller. Pebble runs Ice Shelf Act 1, a fusion of tight platforming and momentum: variable jumps, stomps, wall jumps, ground pounds, spin dashes, slopes, a loop, springs and boost pads. The music is part of the stage. Groove adds stems, crystals chime in key, and some platforms and enemies move on the beat.
+
+The deployed game is one plain-JS file, `index.html`, drawn with Canvas and synthesised with Web Audio. There is no Phaser, no build step, and no external assets. Custom collision is what lets the slopes and the loop work; Phaser Arcade is axis-aligned and would fight those set pieces.
 
 ## Run it
 
@@ -10,23 +12,23 @@ Open `index.html` in a browser, or serve the folder:
 python -m http.server
 ```
 
-or `npx serve`.
-
-The site is meant to be published from `main` by the **Deploy GitHub Pages** workflow, at <https://raul-gharu.github.io/pebble-rush-grok/>. GitHub will not serve it until **Settings → Pages → Build and deployment → Source** is set to **GitHub Actions**.
+The site is published from `main` by the **Deploy GitHub Pages** workflow, at <https://raul-gharu.github.io/pebble-rush-grok/>.
 
 ## Controls
 
 | Action | Touch | Keyboard |
 | --- | --- | --- |
-| Run | Left and right buttons, bottom left | Arrows, or A / D |
-| Jump | JUMP, bottom right. Let go early for a shorter hop | Space, W, or Up |
-| Belly-slide | Hold SLIDE | Hold S or Down |
-| Charge-dash | While sliding, tap JUMP. Release SLIDE to launch | Same keys |
-| Pause | II button | Esc or P |
-| Mute | SFX button | M |
+| Run | Left and right pads | Arrows, or A / D |
+| Jump | JUMP. Let go early for a shorter hop | Space, W, Up, or Z |
+| Spin dash | Hold SPIN on the ground, then release. Swipe down on the left pad to crouch | Hold X or Shift. Down crouches |
+| Ground pound | SPIN in the air | X or Shift in the air |
+| Pause | II | Esc or P |
+| Mute | Sound button on the title screen | M |
 
-Zone 1 teaches the slide and the charge-dash on screen.
+## This slice
+
+Ice Shelf Act 1 is open. Crystal Caves and Aurora Summit are shown as coming soon. v1 remains in the git history.
 
 ## Licence
 
-Everything in the game is original: the penguin, the zones, the drawings and the chiptune. Nothing is taken from another game. There are no third-party art or audio files to licence. Do not add characters, names, sprites, music, layouts or zone themes from Sega or anyone else. If you later add a file you did not make, record its licence here before it ships, and only use work that is yours or CC0.
+Everything in the game is original: the penguin, the stage, the drawings and the chiptune. Nothing is taken from another game. There are no third-party art or audio files to licence.
