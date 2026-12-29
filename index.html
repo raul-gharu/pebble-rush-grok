@@ -40,6 +40,7 @@
     border: 4px solid #083044; border-radius: 0; background: #f4fbff; color: transparent;
     font-family: ui-monospace, monospace; font-size: clamp(26px, 6vw, 36px); font-weight: 800; letter-spacing: 3px;
     box-shadow: 0 6px 0 #083044; cursor: pointer;
+    padding-left: 22px; padding-right: 22px;
   }
   .play:active { transform: translateY(3px); box-shadow: 0 3px 0 #8d1e1e; }
   .ghost, .zone {
@@ -231,6 +232,8 @@ var GLYPH = {
 };
 
 
+  PEBBLE16.jump = PEBBLE16.idle.map((row, i) => i > 34 ? "...................................." : row);
+  PEBBLE16.fall = PEBBLE16.walk1;
   const TILE = 16;
   const TICK = 1 / 60;
   const BPM = 132;
@@ -663,8 +666,14 @@ var GLYPH = {
       const g = GROUND[i];
       if (x >= g[0] && x <= g[1]) {
         const t = (x - g[0]) / Math.max(1, g[1] - g[0]);
-        const y = g[2] + (g[3] - g[2]) * t;
-        const ang = Math.atan2(g[3] - g[2], g[1] - g[0]);
+        let y = g[2] + (g[3] - g[2]) * t;
+        let ang = Math.atan2(g[3] - g[2], g[1] - g[0]);
+        // Small hills on the long flats, kept shallow so the route stays fair.
+        if (Math.abs(g[3] - g[2]) < 1 && g[1] - g[0] > 180) {
+          const hill = Math.sin(x * 0.018) * 5 + Math.sin(x * 0.041) * 2;
+          y += hill;
+          ang = Math.cos(x * 0.018) * 0.09;
+        }
         return { y, ang, gap: false };
       }
     }
@@ -723,7 +732,9 @@ var GLYPH = {
     audio.setGroove(run.groove);
     if (run.groove > run.peakGroove) run.peakGroove = run.groove;
     // Groove slowly settles unless the player keeps acting.
-    run.groove = Math.max(0, run.groove - 0.015);
+    // A clean run builds Groove slowly so the lead arrives around the middle of the act.
+    if (Math.abs(player.vx) > 40) run.groove = Math.min(100, run.groove + 0.008);
+    run.groove = Math.max(0, run.groove - 0.004);
   }
 
   function updateBeatWorld() {
@@ -756,17 +767,26 @@ var GLYPH = {
     const g = groundAt(p.x);
     const slope = p.onGround ? g.ang : 0;
 
-    // spin dash charge
-    if (p.onGround && input.down && input.action) {
-      p.charge = Math.min(1, p.charge + 0.03);
-      p.vx *= 0.8;
+    // Spin-dash: hold SPIN on the ground to charge, release to launch.
+    // A quick tap is an instant roll. Down is optional and does not change facing.
+    if (p.onGround && input.action && p.pound === 0) {
+      if (p.charge <= 0) p.dashFace = p.face || 1;
+      p.charge = Math.min(1, p.charge + 0.035);
+      p.chargeTicks = (p.chargeTicks || 0) + 1;
+      p.vx *= 0.72;
+      p.face = p.dashFace;
     } else if (p.charge > 0 && !input.action) {
-      p.vx = p.face * (180 + p.charge * 160);
+      const dir = p.dashFace || p.face || 1;
+      const tap = (p.chargeTicks || 0) <= 8;
+      p.vx = dir * (tap ? 210 : 190 + p.charge * 150);
+      p.face = dir;
       p.spinning = true;
       p.charge = 0;
+      p.chargeTicks = 0;
       burst(p.x, p.y, "#d8f4ff");
     } else if (!input.action) {
       p.charge = 0;
+      p.chargeTicks = 0;
     }
 
     if (input.actionPress && !p.onGround && p.pound === 0) {
@@ -799,7 +819,7 @@ var GLYPH = {
       if (p.onGround || p.coyote > 0) {
         const beatJump = nearDownbeat();
         p.vy = beatJump ? -350 : -320;
-        if (beatJump) { audio.sfx("beat"); burst(p.x, p.y - 8, "#fff4a8"); run.groove = Math.min(100, run.groove + 3); }
+        if (beatJump) { audio.sfx("beat"); burst(p.x, p.y - 8, "#fff4a8"); run.groove = Math.min(100, run.groove + 1); }
         else audio.sfx("jump");
         if (!input.jump) p.vy *= 0.5;
         p.onGround = false;
@@ -840,11 +860,13 @@ var GLYPH = {
     // loop entry
     if (p.loopCool > 0) p.loopCool--;
     const loopNow = [LOOP, LOOP2].find((lp) => p.x > lp.x0 && p.x < lp.x0 + 28);
-    if (!p.loopCool && loopNow && p.onGround && p.vx > 150) {
+    if (!p.loopCool && loopNow && p.onGround && p.vx > 168) {
       p.loop = true;
       p.loopRef = loopNow;
       p.loopTravel = 0;
+      p.loopSpeed = p.vx;
       p.onGround = false;
+      p.spinning = true;
     }
 
     // springs, boosts, spikes, pits, flag, bell
@@ -879,12 +901,25 @@ var GLYPH = {
   function updateLoop() {
     const p = player;
     const loop = p.loopRef || LOOP;
-    const speed = Math.max(170, Math.abs(p.vx));
-    // Travel once around the ring, entering on the left and leaving on the right.
-    p.loopTravel += (speed / loop.r) * TICK;
+    // Climbing the ring costs speed. Too slow near the top and he falls off.
+    const climb = Math.sin(p.loopA || Math.PI);
+    p.loopSpeed += climb * 90 * TICK;
+    p.loopSpeed = Math.max(0, p.loopSpeed);
+    if (p.loopSpeed < 150 && p.loopTravel > 0.4 && p.loopTravel < 4.2) {
+      p.loop = false;
+      p.loopCool = 30;
+      p.vx = Math.cos(p.loopA) * p.loopSpeed;
+      p.vy = Math.sin(p.loopA) * p.loopSpeed;
+      p.spinning = false;
+      return;
+    }
+    const speed = Math.max(150, p.loopSpeed);
+    const inner = loop.r - 12;
+    p.loopTravel += (speed / inner) * TICK;
     p.loopA = Math.PI + p.loopTravel;
-    p.x = loop.cx + Math.cos(p.loopA) * loop.r;
-    p.y = loop.cy + Math.sin(p.loopA) * loop.r;
+    // Feet ride the inner surface, not the outer edge.
+    p.x = loop.cx + Math.cos(p.loopA) * inner;
+    p.y = loop.cy + Math.sin(p.loopA) * inner;
     p.vx = speed;
     p.face = 1;
     if (p.loopTravel >= Math.PI * 2) {
@@ -894,6 +929,7 @@ var GLYPH = {
       const g = groundAt(p.x);
       p.y = g.gap ? loop.cy + loop.r : g.y;
       p.vy = 0;
+      p.vx = speed;
       p.onGround = true;
     }
   }
@@ -933,7 +969,7 @@ var GLYPH = {
         bl.used = true;
         p.vy = 40;
         p.y = by + bh + p.h;
-        if (bl.kind === "crystal") { run.crystals += 3; run.groove = Math.min(100, run.groove + 8); audio.chime(run.crystals); }
+        if (bl.kind === "crystal") { run.crystals += 3; run.groove = Math.min(100, run.groove + 2); audio.chime(run.crystals); }
         if (bl.kind === "item") { p.scarf = true; audio.stinger("power"); showToast("Snow Scarf"); }
         burst(bx + 8, by, "#ffe08a");
         return;
@@ -987,7 +1023,7 @@ var GLYPH = {
       if (stomping || p.spinning || p.pound >= 2) {
         e.alive = false;
         p.vy = input.jump ? -340 : -240;
-        run.groove = Math.min(100, run.groove + 10);
+        run.groove = Math.min(100, run.groove + 2.5);
         run.hitstop = 4;
         audio.sfx("stomp");
         burst(e.x, e.y - 8, "#ffd27a");
@@ -1002,7 +1038,7 @@ var GLYPH = {
         c.taken = true;
         if (c.big) { run.big++; showToast("Big Crystal"); }
         else run.crystals++;
-        run.groove = Math.min(100, run.groove + (c.big ? 16 : 5));
+        run.groove = Math.min(100, run.groove + (c.big ? 4 : 0.7));
         audio.chime(run.crystals + run.big * 2);
         burst(c.x, c.y, c.big ? "#ff8ad8" : "#8be7ff");
       }
@@ -1019,7 +1055,7 @@ var GLYPH = {
       showToast("The scarf took the hit");
       return;
     }
-    run.groove = Math.max(0, run.groove - 28);
+    run.groove = Math.max(0, run.groove - 32);
     audio.sfx("hurt");
     p.inv = 70;
     p.hurt = 20;
@@ -1118,7 +1154,7 @@ var GLYPH = {
   };
 
   function textWidth(text, scale) { return String(text).length * (4 * scale) - scale; }
-  function drawPixelText(g, text, x, y, scale, fill, align) {
+  function drawPixelText(g, text, x, y, scale, fill, align, plain) {
     text = String(text).toUpperCase();
     const w = textWidth(text, scale);
     const ox = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
@@ -1133,11 +1169,13 @@ var GLYPH = {
         pen += 4 * scale;
       }
     }
-    stamp(2, 2, "#0f172a");
-    stamp(1, 0, "#1e293b");
-    stamp(-1, 0, "#1e293b");
-    stamp(0, 1, "#1e293b");
-    stamp(0, -1, "#1e293b");
+    if (!plain) {
+      stamp(2, 2, "#0f172a");
+      stamp(1, 0, "#1e293b");
+      stamp(-1, 0, "#1e293b");
+      stamp(0, 1, "#1e293b");
+      stamp(0, -1, "#1e293b");
+    }
     stamp(0, 0, fill);
   }
 
@@ -1257,7 +1295,7 @@ var GLYPH = {
     if (p.hurt > 0) return "hurt";
     if (p.loop || p.spinning || p.pound) return "spin" + (Math.floor(p.anim * 14) % 4);
     if (p.charge > 0) return "charge" + (Math.floor(p.anim * 8) % 2);
-    if (!p.onGround) return p.vy < 0 ? "spin0" : "spin2";
+    if (!p.onGround) return p.vy < 0 ? "jump" : "fall";
     const speed = Math.abs(p.vx);
     if (speed > 200) return "sprint" + (Math.floor(p.anim * 12) % 2);
     if (speed > 140) return "run" + (Math.floor(p.anim * 10) % 4);
@@ -1273,11 +1311,26 @@ var GLYPH = {
     const bop = p.onGround && Math.abs(p.vx) < 18 ? (kickPulse() > 0.4 ? -2 : 0) : 0;
     bctx.save();
     bctx.translate(Math.round(sx), Math.round(sy + bop));
-    bctx.scale(p.face < 0 ? -1 : 1, 1);
+    if (p.loop) {
+      const a = p.loopA;
+      bctx.rotate(Math.atan2(-Math.cos(a), Math.sin(a)));
+    } else {
+      bctx.scale(p.face < 0 ? -1 : 1, 1);
+    }
     bctx.imageSmoothingEnabled = false;
+    if (!p.loop && !p.spinning && !p.pound && p.charge <= 0) drawScarfFlap();
     // v1 sprite is 36x44. Draw it at native size so Pebble stays readable.
     bctx.drawImage(spr, -18, -42);
     bctx.restore();
+  }
+
+  function drawScarfFlap() {
+    const flap = Math.round(Math.sin(player.anim * 12) * 2);
+    bctx.fillStyle = "#9f1239";
+    bctx.fillRect(-16, -24 + flap, 8, 3);
+    bctx.fillStyle = "#e11d48";
+    bctx.fillRect(-22, -22 - flap, 8, 3);
+    bctx.fillRect(-28, -20 + flap, 7, 3);
   }
 
   function drawLoopRing(loop) {
@@ -1357,7 +1410,19 @@ var GLYPH = {
     const farX = -((camX * 0.08) % viewW);
     bctx.drawImage(layers.far, farX, 0);
     bctx.drawImage(layers.far, farX + viewW, 0);
-    drawAurora(bctx, viewW, viewH, t, 0.55 + kick * 0.45 + (run && run.groove >= 100 ? 0.2 : 0));
+    drawAurora(bctx, viewW, viewH, t, 0.7 + kick * 0.45 + (run && run.groove >= 100 ? 0.2 : 0));
+    if (viewH > viewW) {
+      // High ice and crystals fill the tall portrait sky.
+      for (let i = 0; i < 5; i++) {
+        const px = ((i * 70) - camX * 0.25) % (viewW + 30);
+        const py = 78 + (i % 3) * 16;
+        bctx.fillStyle = "#e0f2fe";
+        bctx.fillRect(px, py, 28, 4);
+        bctx.fillStyle = "#7dd3fc";
+        bctx.fillRect(px, py + 4, 28, 3);
+        drawGemIcon(bctx, px + 14, py - 8, i);
+      }
+    }
     const midX = -((camX * 0.2) % viewW);
     bctx.drawImage(layers.mid, midX, 0);
     bctx.drawImage(layers.mid, midX + viewW, 0);
@@ -1580,6 +1645,9 @@ var GLYPH = {
   function drawHudCanvas() {
     if (scene !== "play" || !run || paused) return;
     const portrait = viewH > viewW;
+    bctx.fillStyle = "rgba(8,20,40,0.55)";
+    bctx.fillRect(4, portrait ? 22 : 4, 118, portrait ? 78 : 52);
+    bctx.fillRect(viewW / 2 - 36, 2, 72, portrait ? 22 : 28);
     for (let i = 0; i < 3; i++) drawHeartIcon(bctx, 8 + i * 14, portrait ? 28 : 8, i < run.hearts);
     drawGemIcon(bctx, 14, portrait ? 52 : 28, 0);
     drawPixelText(bctx, String(run.crystals), 24, portrait ? 46 : 22, 2, "#fbcfe8", "left");
@@ -1622,9 +1690,11 @@ var GLYPH = {
       drawPixelText(bctx, "PAUSED", viewW / 2, viewH * 0.28, 4, "#f8fafc", "center");
     }
     if (scene === "results" && run) {
-      bctx.fillStyle = "rgba(4,10,18,0.5)";
+      bctx.fillStyle = "rgba(4,10,18,0.72)";
       bctx.fillRect(0, 0, viewW, viewH);
-      drawPixelText(bctx, "SUMMIT BELL", viewW / 2, viewH * 0.18, 3, "#fde68a", "center");
+      bctx.fillStyle = "#082033";
+      bctx.fillRect(viewW / 2 - 78, viewH * 0.12, 156, viewH * 0.42);
+      drawPixelText(bctx, "SUMMIT BELL", viewW / 2, viewH * 0.16, 3, "#fde68a", "center");
       const rating = run.peakGroove >= 92 ? "AURORA" : run.peakGroove >= 75 ? "SHINE" : run.peakGroove >= 50 ? "GLOW" : "SPARK";
       const lines = [
         "TIME " + run.time.toFixed(1),
@@ -1654,7 +1724,7 @@ var GLYPH = {
       let scale = btn.classList.contains("play") ? (c.h > 36 ? 4 : 3) : 2;
       while (scale > 1 && textWidth(label, scale) > (btn.getBoundingClientRect().width * viewW / canvas.clientWidth) - 8) scale--;
       const fill = btn.classList.contains("play") ? "#083044" : "#f8fafc";
-      drawPixelText(uiCtx, label, c.x, c.y - scale * 2.5, scale, fill, "center");
+      drawPixelText(uiCtx, label, c.x, c.y - scale * 2.5, scale, fill, "center", btn.classList.contains("play"));
     });
     if (scene === "title") {
       const music = document.getElementById("musicVol").getBoundingClientRect();
