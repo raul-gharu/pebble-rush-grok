@@ -1,0 +1,70 @@
+{
+  "schema": "codeart2d.pixelspec.v1",
+  "name": "pebble",
+  "canvas": [24, 28],
+  "anchor_px": [12, 27],
+  "palette": {
+    "k": "#142038",
+    "n": "#1e3a6e",
+    "N": "#2c5494",
+    "d": "#122848",
+    "w": "#f4f7fb",
+    "b": "#f0a030",
+    "B": "#c47818",
+    "r": "#d03030",
+    "R": "#f06058",
+    "e": "#1a1a28",
+    "f": "#e88820",
+    "s": "#c45a18"
+  },
+  "variants": {
+    "day": {},
+    "groove": {"n": "#2a4e8c", "N": "#3d6cb0", "r": "#e84840"}
+  },
+  "outline": {"mode": "none"},
+  "poses": {
+    "idle": [
+      "........kkkkkk..........",
+      "......kknNNNNnkk........",
+      ".....knNwwwwwwNnk.......",
+      ".....knweewweewnk.......",
+      ".....knwwwwwwbBnk.......",
+      "......knwwwwwwBnk.......",
+      ".....krrRRRRRRrrk.......",
+      "....krRRnnnnnnRrk.......",
+      "...knNnnwwwwwnnNnk......",
+      "...knnnwwwwwwwwnnk......",
+      "...kdnnwwwwwwwwnnk......",
+      "...kdnnwwwwwwwwnnk......",
+      "....kdnnwwwwwwnnk.......",
+      ".....kddnnnnnndk........",
+      "......kffk..kffk........",
+      "......kssk..kssk........"
+    ],
+    "blink": [
+      "........kkkkkk..........",
+      "......kknNNNNnkk........",
+      ".....knNwwwwwwNnk.......",
+      ".....knwkkwwkknnk.......",
+      ".....knwwwwwwbBnk.......",
+      "......knwwwwwwBnk.......",
+      ".....krrRRRRRRrrk.......",
+      "....krRRnnnnnnRrk.......",
+      "...knNnnwwwwwnnNnk......",
+      "...knnnwwwwwwwwnnk......",
+      "...kdnnwwwwwwwwnnk......",
+      "...kdnnwwwwwwwwnnk......",
+      "....kdnnwwwwwwnnk.......",
+      ".....kddnnnnnndk........",
+      "......kffk..kffk........",
+      "......kssk..kssk........"
+    ]
+  },
+  "layers": [
+    {"name": "body", "origin": [0, 6], "rows": "idle"}
+  ],
+  "frames": [
+    {"name": "idle"},
+    {"name": "blink", "layers": {"body": {"rows": "blink"}}}
+  ]
+}
