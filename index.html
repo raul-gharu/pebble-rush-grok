@@ -20,11 +20,12 @@
     font-family: "Trebuchet MS", "Segoe UI", sans-serif;
     touch-action: none; user-select: none;
   }
-  #view {
+  #view, #ui {
     position: fixed; inset: 0; width: 100%; height: 100%;
     image-rendering: pixelated; image-rendering: crisp-edges;
-    background: #0b1428;
   }
+  #view { background: #0b1428; }
+  #ui { pointer-events: none; }
   .screen {
     position: fixed; inset: 0; display: none; flex-direction: column;
     align-items: center; justify-content: flex-end; gap: 10px;
@@ -36,25 +37,25 @@
   h1, .sub, #resultLines { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .play {
     margin-top: 8px; min-width: min(72vw, 320px); min-height: 64px;
-    border: 4px solid #083044; border-radius: 0; background: #f4fbff; color: #083044;
+    border: 4px solid #083044; border-radius: 0; background: #f4fbff; color: transparent;
     font-family: ui-monospace, monospace; font-size: clamp(26px, 6vw, 36px); font-weight: 800; letter-spacing: 3px;
     box-shadow: 0 6px 0 #083044; cursor: pointer;
   }
   .play:active { transform: translateY(3px); box-shadow: 0 3px 0 #8d1e1e; }
   .ghost, .zone {
-    border: 3px solid #e7f4fb; background: #082033ee; color: var(--ink);
+    border: 3px solid #e7f4fb; background: #082033ee; color: transparent;
     border-radius: 0; padding: 10px 16px; font-size: 16px; cursor: pointer;
     box-shadow: 0 4px 0 #041018;
   }
   .zones { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; width: min(92vw, 640px); }
   .zone { width: min(42vw, 190px); min-height: 88px; }
   .zone[disabled] { opacity: 0.55; cursor: default; }
-  .zone small { display: block; margin-top: 4px; color: #ffd27a; }
+  .zone small { display: block; margin-top: 4px; color: transparent; }
   .row {
     display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: center;
     background: #082033dd; border: 3px solid #e7f4fb; padding: 6px 10px;
   }
-  label { font-size: 14px; color: #f8fafc; }
+  label { font-size: 14px; color: transparent; }
   input[type=range] {
     width: 120px; appearance: none; height: 12px; background: #082033;
     border: 2px solid #f8fafc;
@@ -71,7 +72,7 @@
   #pauseBtn {
     pointer-events: auto; position: absolute; right: 0; top: 0;
     width: 44px; height: 44px; border-radius: 0; border: 3px solid #f4f7fb;
-    background: #082033cc; color: white; font-weight: 800;
+    background: #082033cc; color: transparent; font-weight: 800;
   }
   #touch { position: fixed; inset: 0; display: none; pointer-events: none; }
   #touch.on { display: block; }
@@ -162,6 +163,7 @@
   <button class="pad" id="btnJ">JUMP</button>
 </div>
 <div id="toast"></div>
+<canvas id="ui"></canvas>
 
 <script>
 (function () {
@@ -217,13 +219,13 @@ var GLYPH = {
   A: '010101111101101', B: '110101110101110', C: '011100100100011', D: '110101101101110',
   E: '111100110100111', F: '111100110100100', G: '011100101101011', H: '101101111101101',
   I: '111010010010111', J: '001001001101010', K: '101101110101101', L: '100100100100111',
-  M: '101111111101101', N: '110101111101101', O: '010101101101010', P: '110101110100100',
-  Q: '010101101011001', R: '110101110101101', S: '011100010001110', T: '111010010010010',
+  M: '101111111101101', N: '101111111101101', O: '010101101101010', P: '110101110100100',
+  Q: '010101101101011', R: '110101110101101', S: '011100010001110', T: '111010010010010',
   U: '101101101101011', V: '101101101010010', W: '101101101111101', X: '101101010101101',
   Y: '101101010010010', Z: '111001010100111',
   '0': '111101101101111', '1': '010110010010111', '2': '110001010100111', '3': '110001010001110',
-  '4': '101101111001001', '5': '111100110001110', '6': '011100110101010', '7': '111001010010010',
-  '8': '010101010101010', '9': '010101011001110',
+  '4': '101101111001001', '5': '111100110001110', '6': '011100111101111', '7': '111001010010010',
+  '8': '111101111101111', '9': '111101111001111',
   ':': '000010000010000', '/': '001001010100100', '-': '000000111000000', ' ': '000000000000000',
   '.': '000000000000010'
 };
@@ -237,6 +239,8 @@ var GLYPH = {
 
   const canvas = document.getElementById("view");
   const ctx = canvas.getContext("2d");
+  const ui = document.getElementById("ui");
+  const uiCtx = ui.getContext("2d");
   const buf = document.createElement("canvas");
   const bctx = buf.getContext("2d");
 
@@ -1569,7 +1573,8 @@ var GLYPH = {
     }
 
     drawHudCanvas();
-    if (scene !== "play") drawMenuCanvas();
+    if (scene !== "play" || paused) drawMenuCanvas();
+    drawPauseLabel();
   }
 
   function drawHudCanvas() {
@@ -1631,6 +1636,51 @@ var GLYPH = {
     }
   }
 
+  function bufferCenter(el) {
+    const r = el.getBoundingClientRect();
+    return {
+      x: (r.left + r.width / 2) * viewW / Math.max(1, canvas.clientWidth),
+      y: (r.top + r.height / 2) * viewH / Math.max(1, canvas.clientHeight),
+      h: r.height * viewH / Math.max(1, canvas.clientHeight)
+    };
+  }
+
+  function drawMenuLabels() {
+    const buttons = document.querySelectorAll(".screen.on button");
+    buttons.forEach((btn) => {
+      const label = (btn.innerText || "").replace(/\s+/g, " ").trim();
+      if (!label) return;
+      const c = bufferCenter(btn);
+      let scale = btn.classList.contains("play") ? (c.h > 36 ? 4 : 3) : 2;
+      while (scale > 1 && textWidth(label, scale) > (btn.getBoundingClientRect().width * viewW / canvas.clientWidth) - 8) scale--;
+      const fill = btn.classList.contains("play") ? "#083044" : "#f8fafc";
+      drawPixelText(uiCtx, label, c.x, c.y - scale * 2.5, scale, fill, "center");
+    });
+    if (scene === "title") {
+      const music = document.getElementById("musicVol").getBoundingClientRect();
+      const sfx = document.getElementById("sfxVol").getBoundingClientRect();
+      const musicX = (music.left + music.width / 2) * viewW / canvas.clientWidth;
+      const sfxX = (sfx.left + sfx.width / 2) * viewW / canvas.clientWidth;
+      const musicY = music.top * viewH / canvas.clientHeight;
+      const sfxY = sfx.top * viewH / canvas.clientHeight;
+      if (viewH > viewW) {
+        drawPixelText(uiCtx, "MUSIC", music.left * viewW / canvas.clientWidth - 4, musicY - 2, 2, "#f8fafc", "right");
+        drawPixelText(uiCtx, "EFFECTS", sfx.left * viewW / canvas.clientWidth - 4, sfxY - 2, 2, "#f8fafc", "right");
+      } else {
+        drawPixelText(uiCtx, "MUSIC", musicX, musicY - 14, 2, "#f8fafc", "center");
+        drawPixelText(uiCtx, "EFFECTS", sfxX, sfxY - 14, 2, "#f8fafc", "center");
+      }
+    }
+    if (scene === "play" && !paused) {
+      const c = bufferCenter(document.getElementById("pauseBtn"));
+      drawPixelText(uiCtx, "II", c.x, c.y - 5, 2, "#f8fafc", "center");
+    }
+  }
+
+  function drawPauseLabel() {
+    if (scene === "play" && paused) drawPixelText(bctx, "PAUSED", viewW / 2, viewH * 0.28, 4, "#f8fafc", "center");
+  }
+
   function render() {
     bctx.imageSmoothingEnabled = false;
     if (!player) freshRun();
@@ -1639,6 +1689,10 @@ var GLYPH = {
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(buf, 0, 0, canvas.width, canvas.height);
+    uiCtx.imageSmoothingEnabled = false;
+    uiCtx.clearRect(0, 0, ui.width, ui.height);
+    if (scene !== "play" || paused) drawMenuLabels();
+    else drawMenuLabels();
     updateHud();
   }
 
@@ -1659,6 +1713,7 @@ var GLYPH = {
     canvas.width = w; canvas.height = h;
     if (h >= w) { viewW = VIEW_SHORT; viewH = Math.round(VIEW_SHORT * h / w); }
     else { viewH = VIEW_SHORT; viewW = Math.round(VIEW_SHORT * w / h); }
+    ui.width = viewW; ui.height = viewH;
     buf.width = viewW; buf.height = viewH;
     scale = Math.min(w / viewW, h / viewH);
   }
